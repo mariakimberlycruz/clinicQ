@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClinicQ · TV board</title>
+<link rel="stylesheet" href="common.css"><style>
+body{background:#0c2a30;color:#fff;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 32px;font-size:22px;opacity:.9}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:24px;padding:0 32px 24px;height:calc(100vh - 140px)}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;align-content:start}
+.room{background:#12404a;border-radius:20px;padding:20px;text-align:center;transition:.3s}
+.room h3{margin:0 0 8px;font-size:22px;font-weight:600;color:#9fd4d9}
+.room .no{font-size:64px;font-weight:800;letter-spacing:2px;min-height:76px}
+.room small{display:block;margin-top:6px;opacity:.7}
+.room.flash{animation:fl 1.2s 3;background:#0e7c86}@keyframes fl{50%{background:#f0b429;color:#10303a}}
+.room.CLOSED{opacity:.4}.room.PAUSED .no{color:#f0b429}
+.wait{background:#12404a;border-radius:20px;padding:20px;overflow:auto}.wait h2{margin:0 0 10px;font-size:22px}
+.wait .svc{margin-bottom:14px}.wait .svc b{color:#9fd4d9}.chip{display:inline-block;margin:4px 6px 0 0;padding:6px 12px;border-radius:999px;background:#0c2a30;font-weight:700;font-size:20px}.chip.p{background:#f0b429;color:#10303a}
+#gate{position:fixed;inset:0;background:#0c2a30ee;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:24px;z-index:9}
+</style></head><body>
+<div id="gate"><div>ClinicQ TV board</div><button id="go">Tap to start sound</button></div>
+<header><div id="branch">ClinicQ</div><div id="clock"></div></header>
+<div class="grid"><div class="rooms" id="rooms"></div><div class="wait"><h2>Now waiting</h2><div id="wait"></div></div></div>
+<script src="voice.js"></script>
+<script>
+const api=location.origin;let board=null;
+document.getElementById('go').onclick=()=>{document.getElementById('gate').remove();Voice.unlock()};
+const q=new URLSearchParams(location.search);if(q.get('nogate')){document.getElementById('gate').remove()}
+function render(){if(!board)return;
+ document.getElementById('rooms').innerHTML=board.rooms.map(r=>`<div class="room ${r.status}" id="r${r.id}"><h3>${r.name}</h3><div class="no">${r.current?r.current.ticketNo:(r.status==='OPEN'?'—':r.status)}</div><small>${r.current?r.current.status.toLowerCase():r.status.toLowerCase()}</small></div>`).join('');
+ document.getElementById('wait').innerHTML=board.waiting.map(s=>`<div class="svc"><b>${s.service}</b> · ${s.tickets.length}<div>${s.tickets.slice(0,8).map(t=>`<span class="chip ${t.priorityClass!=='NONE'?'p':''}">${t.ticketNo}</span>`).join('')||'<small>none</small>'}</div></div>`).join('')}
+async function load(){board=await (await fetch(api+'/api/board')).json();render()}
+const es=new EventSource(api+'/events');
+es.onmessage=e=>{const ev=JSON.parse(e.data);
+ if(ev.type==='ticket.called'||ev.type==='ticket.recalled'){Voice.announce({ticketNo:ev.ticket.ticketNo,room:ev.servicePoint,priority:ev.ticket.priorityClass!=='NONE',recall:ev.type==='ticket.recalled'});
+   load().then(()=>{const el=document.getElementById('r'+ev.ticket.servicePointId);if(el)el.classList.add('flash')})}
+ else load()};
+setInterval(()=>document.getElementById('clock').textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),1000);
+fetch(api+'/api/config').then(r=>r.json()).then(c=>document.getElementById('branch').textContent='ClinicQ · '+c.branch.name);load();
+</script></body></html>

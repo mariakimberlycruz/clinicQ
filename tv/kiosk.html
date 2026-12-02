@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClinicQ · Get a number</title><link rel="stylesheet" href="common.css">
+<style>main{max-width:640px;margin:0 auto;padding:24px}h1{margin:.2em 0}.svcs{display:grid;gap:12px;margin:16px 0}.svcs button{padding:22px;font-size:20px;text-align:left}
+.pr{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0}.pr label{background:var(--pri2);color:var(--pri);padding:8px 14px;border-radius:999px;font-weight:600;cursor:pointer}.pr input{display:none}.pr input:checked+span{text-decoration:underline}
+.pr label:has(input:checked){background:var(--pri);color:#fff}
+.tk{text-align:center}.tk .n{font-size:72px;font-weight:800;color:var(--pri)}</style></head><body><main>
+<h1>Get your queue number</h1><p style="color:var(--mut)">Choose a service. Priority is for seniors, PWD, pregnant patients and emergencies.</p>
+<div class="pr" id="pr"></div><div class="svcs" id="svcs"></div><div id="out"></div>
+<script>
+const api=location.origin;let cfg;
+(async()=>{cfg=await (await fetch(api+'/api/config')).json();
+ pr.innerHTML=Object.entries(cfg.priorityClasses).map(([k,v],i)=>`<label><input type="radio" name="p" value="${k}" ${k==='NONE'?'checked':''}>${v.label}</label>`).join('');
+ svcs.innerHTML=cfg.services.map(s=>`<button data-id="${s.id}">${s.name}</button>`).join('')})();
+svcs.onclick=async e=>{const b=e.target.closest('button');if(!b)return;b.disabled=true;
+ const r=await fetch(api+'/api/tickets',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:+b.dataset.id,priorityClass:document.querySelector('[name=p]:checked').value,channel:'KIOSK'})});
+ const t=await r.json();b.disabled=false;
+ out.innerHTML=r.ok?`<div class="card tk" id="ticket"><div>Your number</div><div class="n">${t.ticketNo}</div><div>${t.position-1} ahead · about ${t.etaMinutes} min</div><p><button class="sec" onclick="print()">Print ticket</button></p></div>`:`<div class="card" style="color:var(--bad)">${t.error}</div>`};
+</script></main></body></html>

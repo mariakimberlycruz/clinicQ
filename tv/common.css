@@ -1,0 +1,5 @@
+:root{--bg:#f4f8f7;--ink:#17323a;--mut:#5d7a80;--pri:#0e7c86;--pri2:#e3f3f4;--ok:#2e9e6b;--warn:#d98a1c;--bad:#c8453a;--card:#fff;--line:#d9e6e6}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:12px 18px;background:var(--pri);color:#fff;font-weight:600}
+button.sec{background:var(--pri2);color:var(--pri)}button.bad{background:var(--bad)}button:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}

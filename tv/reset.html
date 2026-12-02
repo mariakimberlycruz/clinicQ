@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClinicQ · Password</title><link rel="stylesheet" href="common.css">
+<style>main{max-width:420px;margin:0 auto;padding:16px}label{display:block;font-weight:600;margin:10px 0 3px;font-size:14px}input{font:inherit;padding:9px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff}.msg{min-height:1.3em;margin-top:8px;font-size:14px}.ok{color:var(--ok)}.er{color:var(--bad)}small{color:var(--mut)}</style></head><body><main>
+<h1>ClinicQ</h1>
+<div class="card" id="ask" hidden><h2>Forgot your password?</h2><p><small>Enter your work email. If it is registered, we send a link to choose a new password. The link works once and expires in 1 hour.</small></p>
+<label for="em">Email</label><input id="em" type="email" autocomplete="username"><p><button id="send">Send me a link</button></p><div class="msg" id="m1"></div><p><a href="console.html">Back to sign in</a></p></div>
+<div class="card" id="set" hidden><h2>Choose a new password</h2><p><small>At least 8 characters. Use something you do not use anywhere else.</small></p>
+<label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password"><label for="p2">Type it again</label><input id="p2" type="password" autocomplete="new-password"><p><button id="save">Save password</button></p><div class="msg" id="m2"></div></div>
+<script>
+const $=id=>document.getElementById(id);const say=(el,t,ok)=>{el.className='msg '+(ok?'ok':'er');el.textContent=t};
+const post=async(path,body)=>{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch{}return{ok:r.ok,j}};
+const token=new URLSearchParams(location.search).get('t');
+$(token?'set':'ask').hidden=false;
+$('send').onclick=async()=>{const email=$('em').value.trim();if(!email)return say($('m1'),'Enter your email.');const r=await post('/api/auth/password/forgot',{email});
+  say($('m1'),r.ok?'If that email is registered, a link is on its way. Check your inbox.':(r.j.error||'Something went wrong.'),r.ok)};
+$('save').onclick=async()=>{if($('p1').value!==$('p2').value)return say($('m2'),'The two passwords are not the same.');
+  const r=await post('/api/auth/password/reset',{token,password:$('p1').value});
+  if(r.ok){say($('m2'),'Password saved. You can sign in now.',true);$('save').disabled=true;setTimeout(()=>location.href='console.html',1500)}else say($('m2'),r.j.error||'Something went wrong.')};
+</script></main></body></html>

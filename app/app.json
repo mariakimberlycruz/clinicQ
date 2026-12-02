@@ -1,0 +1,2 @@
+{ "expo": { "name": "ClinicQ", "slug": "clinicq", "version": "1.0.0", "orientation": "portrait", "userInterfaceStyle": "light",
+  "ios": { "bundleIdentifier": "ph.netsolar.clinicq" }, "android": { "package": "ph.netsolar.clinicq" }, "web": { "bundler": "metro" } } }

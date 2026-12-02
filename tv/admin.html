@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClinicQ · Numbering & call order</title><link rel="stylesheet" href="common.css">
+<style>main{max-width:980px;margin:0 auto;padding:20px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.cols{grid-template-columns:1fr}}
+label{display:block;font-weight:600;margin:12px 0 4px}small{color:var(--mut);font-weight:400}input,select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);width:100%;background:#fff}
+.tok{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.tok button{padding:6px 10px;font-size:14px;border-radius:999px}.pv{font-size:26px;font-weight:800;color:var(--pri);letter-spacing:1px}.pv span{display:inline-block;margin-right:14px}
+.rule{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:#fff}.rule.off{opacity:.5}.rule b{flex:1}.rule input[type=number]{width:80px}.rule input[type=checkbox]{width:auto}.rule button{padding:6px 10px}
+.msg{min-height:1.4em;margin-top:8px}.ok{color:var(--ok)}.er{color:var(--bad)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style></head><body><main>
+<h1>Numbering & call order</h1><p style="color:var(--mut)">Change how ticket numbers are built and when they restart, and arrange the rules that decide who is called next. Changes apply to new tickets only.</p>
+<div class="row"><b>Staff token</b><input id="tok" value="dev-staff" style="width:160px"></div>
+<div class="cols"><div class="card"><h2 style="margin-top:0">Ticket numbers</h2>
+<label for="svc">Service</label><select id="svc"></select>
+<label for="fmt">Number layout <small>— use any order; {NNN} is required</small></label><input id="fmt"><div class="tok" id="toks"></div>
+<div class="cols"><div><label for="pad">Digits</label><input id="pad" type="number" min="1" max="9"></div><div><label for="start">Start at</label><input id="start" type="number" min="0"></div></div>
+<label for="reset">Restart numbering</label><select id="reset"></select><small id="rhelp"></small>
+<label for="scope">Counter shared by</label><select id="scope"><option value="SERVICE">Each service has its own counter</option><option value="BRANCH">All services in the branch share one counter</option></select>
+<label><input type="checkbox" id="sep" style="width:auto"> Count priority tickets separately <small>(PCON-001 beside CON-001)</small></label>
+<div class="cols"><div><label for="max">Highest number <small>(blank = no limit)</small></label><input id="max" type="number" min="1"></div><div><label for="skip">Skip numbers containing <small>(comma list)</small></label><input id="skip" placeholder="e.g. 4, 13"></div></div>
+<h3>Preview</h3><div class="pv" id="pvR"></div><div class="pv" id="pvP" style="color:#b7791f"></div>
+<div class="row" style="margin-top:12px"><button id="save">Save numbering</button><button class="sec" id="reset-btn">Restart numbers now</button></div><div class="msg" id="msg1"></div></div>
+<div class="card"><h2 style="margin-top:0">Call order</h2><p style="color:var(--mut);margin-top:0">The first rule that finds a waiting patient wins. Use the arrows to rearrange.</p><div id="rules"></div>
+<div class="row"><button id="saveOrder">Save call order</button></div><div class="msg" id="msg2"></div></div></div>
+<script>
+const api=location.origin,$=id=>document.getElementById(id);let data,rules=[],cur;
+const H=()=>({'content-type':'application/json','x-staff-token':$('tok').value});
+const HELP={DAILY:'Starts again at the first number every day (branch time).',WEEKLY:'Starts again every Monday.',MONTHLY:'Starts again on the 1st of each month.',YEARLY:'Starts again every January 1.',SHIFT:'Starts again at each shift (Morning, Afternoon, Night).',NEVER:'Keeps counting; never restarts.',MANUAL:'Keeps counting until you press “Restart numbers now”.'};
+const RN={EMERGENCY:['Emergency first','Emergency patients are always next.'],APPOINTMENT_DUE:['Appointments that are due','Checked-in appointment patients whose time is near.'],WAIT_OVER:['Waited too long','Anyone waiting longer than the limit goes next.'],PRIORITY_RATIO:['Priority patients in turn','Senior / PWD / pregnant: one after every 2 regular calls.'],FIFO:['First come, first served','Everyone else, in arrival order.']};
+const draft=()=>({format:$('fmt').value,pad:+$('pad').value,startAt:+$('start').value,resetPolicy:$('reset').value,scope:$('scope').value,separatePrioritySeries:$('sep').checked,max:$('max').value===''?null:+$('max').value,skipContaining:$('skip').value.split(',').map(x=>x.trim()).filter(Boolean)});
+function fill(n){$('fmt').value=n.format;$('pad').value=n.pad;$('start').value=n.startAt;$('reset').value=n.resetPolicy;$('scope').value=n.scope;$('sep').checked=n.separatePrioritySeries;$('max').value=n.max??'';$('skip').value=n.skipContaining.join(', ');$('rhelp').textContent=HELP[n.resetPolicy];preview()}
+async function preview(){$('rhelp').textContent=HELP[$('reset').value];const r=await fetch(`${api}/api/admin/numbering/${$('svc').value}/preview`,{method:'POST',headers:H(),body:JSON.stringify(draft())});const b=await r.json();
+ if(!r.ok){$('pvR').innerHTML=`<span class="er" style="font-size:16px">${b.error}</span>`;$('pvP').textContent='';return}
+ $('pvR').innerHTML=b.regular.map(x=>`<span>${x}</span>`).join('');$('pvP').innerHTML=b.priority.map(x=>`<span>${x}</span>`).join('')}
+function drawRules(){$('rules').innerHTML=rules.map((r,i)=>`<div class="rule ${r.enabled===false?'off':''}"><input type="checkbox" ${r.enabled!==false?'checked':''} data-i="${i}" data-f="enabled" aria-label="Use this rule"><div style="flex:1"><b>${i+1}. ${RN[r.rule][0]}</b><br><small>${RN[r.rule][1]}</small></div>
+ ${r.rule==='APPOINTMENT_DUE'?`<input type="number" value="${r.leadMinutes??5}" data-i="${i}" data-f="leadMinutes" aria-label="Minutes before slot"><small>min</small>`:''}
+ ${r.rule==='WAIT_OVER'?`<input type="number" value="${r.maxWaitMinutes??45}" data-i="${i}" data-f="maxWaitMinutes" aria-label="Minutes waited"><small>min</small>`:''}
+ ${r.rule==='FIFO'?`<select data-i="${i}" data-f="tiebreak" aria-label="Order"><option value="OLDEST_FIRST" ${r.tiebreak!=='NEWEST_FIRST'?'selected':''}>Oldest first</option><option value="NEWEST_FIRST" ${r.tiebreak==='NEWEST_FIRST'?'selected':''}>Newest first</option></select>`:''}
+ <button class="sec" data-up="${i}" aria-label="Move up" ${i===0?'disabled':''}>↑</button><button class="sec" data-dn="${i}" aria-label="Move down" ${i===rules.length-1?'disabled':''}>↓</button></div>`).join('')}
+$('rules').onclick=e=>{const b=e.target.closest('button');if(!b)return;const u=b.dataset.up,d=b.dataset.dn;if(u!=null){const i=+u;[rules[i-1],rules[i]]=[rules[i],rules[i-1]]}if(d!=null){const i=+d;[rules[i+1],rules[i]]=[rules[i],rules[i+1]]}drawRules()};
+$('rules').onchange=e=>{const t=e.target,i=+t.dataset.i,f=t.dataset.f;if(f==null)return;rules[i][f]=t.type==='checkbox'?t.checked:t.type==='number'?+t.value:t.value;drawRules()};
+async function load(){const h=H();const a=await fetch(api+'/api/admin/numbering',{headers:h});if(!a.ok){$('msg1').innerHTML='<span class="er">Staff token rejected</span>';return}data=await a.json();
+ $('svc').innerHTML=data.services.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');$('reset').innerHTML=data.resetPolicies.map(p=>`<option value="${p}">${p[0]+p.slice(1).toLowerCase()}</option>`).join('');
+ $('toks').innerHTML=data.tokens.map(t=>`<button class="sec" type="button" data-t="{${t}}">{${t}}</button>`).join('');
+ fill(data.services[0].numbering);rules=(await (await fetch(api+'/api/admin/call-order',{headers:h})).json()).rules;drawRules()}
+$('toks').onclick=e=>{const t=e.target.dataset.t;if(t){$('fmt').value+=t;preview()}};
+['fmt','pad','start','reset','scope','sep','max','skip'].forEach(i=>$(i).addEventListener('input',preview));
+$('svc').onchange=()=>fill(data.services.find(s=>s.id==$('svc').value).numbering);
+$('save').onclick=async()=>{const r=await fetch(`${api}/api/admin/numbering/${$('svc').value}`,{method:'PUT',headers:H(),body:JSON.stringify(draft())});const b=await r.json();$('msg1').innerHTML=r.ok?'<span class="ok">Saved. New tickets use this layout.</span>':`<span class="er">${b.error}</span>`;if(r.ok)data.services.find(s=>s.id==$('svc').value).numbering=b};
+let armed=false;$('reset-btn').onclick=async()=>{if(!armed){armed=true;$('reset-btn').textContent='Press again to restart at the start number';setTimeout(()=>{armed=false;$('reset-btn').textContent='Restart numbers now'},5000);return}
+ armed=false;$('reset-btn').textContent='Restart numbers now';const r=await fetch(`${api}/api/admin/numbering/${$('svc').value}/reset`,{method:'POST',headers:H(),body:'{}'});$('msg1').innerHTML=r.ok?'<span class="ok">Restarted. The next ticket gets the start number.</span>':'<span class="er">Failed</span>';preview()};
+$('saveOrder').onclick=async()=>{const r=await fetch(api+'/api/admin/call-order',{method:'PUT',headers:H(),body:JSON.stringify({rules})});const b=await r.json();$('msg2').innerHTML=r.ok?'<span class="ok">Saved. The next call uses this order.</span>':`<span class="er">${b.error}</span>`};
+load();
+</script></main></body></html>
